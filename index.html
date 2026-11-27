@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Models Trainer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Spectral:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&display=swap">
+<style>
+/* Layout: one working column — settings, question sheet (argument or model + formula, then countermodel builder, proof puzzle or evaluation tree, then model answer), notes folded at the foot. */
+:root {
+  --bg: #F3F5F9;
+  --sheet: #FFFFFF;
+  --ink: #1B2236;
+  --muted: #5B6680;
+  --rule: #C9D0DE;
+  --tint: #E8ECF4;
+  --navy: #2E3A5C;
+  --red: #B0303F;
+  --good: #2D7A55;
+  --good-bg: #E3F2EA;
+  --bad-bg: #F8E6E8;
+  --focus: #3D5BD9;
+  --f-display: "Spectral", "Cambria", Georgia, serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-logic: "STIX Two Text", "Cambria Math", "Cambria", "Times New Roman", serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11151E; --sheet: #191F2C; --ink: #E5E9F2; --muted: #9AA5BE; --rule: #39425A; --tint: #222A3B;
+    --navy: #9DB0E6; --red: #EE7480; --good: #6CC79A; --good-bg: #183026; --bad-bg: #3A1D23; --focus: #8EA6FF;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11151E; --sheet: #191F2C; --ink: #E5E9F2; --muted: #9AA5BE; --rule: #39425A; --tint: #222A3B;
+  --navy: #9DB0E6; --red: #EE7480; --good: #6CC79A; --good-bg: #183026; --bad-bg: #3A1D23; --focus: #8EA6FF;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 16px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 48px;
+}
+.wrap { max-width: 1000px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
+h1 { font-family: var(--f-display); font-weight: 700; font-size: clamp(1.9rem, 4.5vw, 2.6rem); line-height: 1.1; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+.lede { margin: 6px 0 0; color: var(--muted); max-width: 64ch; }
+.score { font-size: 0.9rem; color: var(--muted); display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; }
+.score strong { color: var(--ink); font-weight: 600; }
+.linkish { background: none; border: 0; padding: 0; color: var(--navy); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+i { font-style: italic; font-family: var(--f-logic); }
+sup { font-size: 0.68em; line-height: 0; }
+.logic { font-family: var(--f-logic); }
+
+.settings { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: flex-end; }
+.group { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.group > .label { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.seg { display: inline-flex; flex-wrap: wrap; background: var(--tint); border-radius: 10px; padding: 3px; gap: 2px; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label { padding: 7px 12px; border-radius: 8px; cursor: pointer; font-size: 0.92rem; color: var(--muted); user-select: none; }
+.seg input:checked + label { background: var(--sheet); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(20, 30, 60, 0.12); }
+.seg input:focus-visible + label { outline: 2px solid var(--focus); outline-offset: 1px; }
+.check { display: flex; align-items: center; gap: 8px; padding: 8px 0; font-size: 0.92rem; cursor: pointer; }
+.check input { width: 18px; height: 18px; accent-color: var(--navy); }
+.btn { font: inherit; font-weight: 600; border-radius: 10px; padding: 10px 18px; cursor: pointer; border: 1.5px solid transparent; }
+.btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.btn-primary { background: var(--navy); color: var(--sheet); }
+.btn-primary:hover { filter: brightness(1.08); }
+.btn-ghost { background: transparent; color: var(--navy); border-color: var(--rule); }
+.btn-ghost:hover { background: var(--tint); }
+.btn-small { padding: 6px 12px; font-size: 0.88rem; }
+.btn:disabled { opacity: 0.45; cursor: default; filter: none; }
+.btn.picked-right { background: var(--good-bg); color: var(--good); border-color: var(--good); opacity: 1; }
+.btn.picked-wrong { background: var(--bad-bg); color: var(--red); border-color: var(--red); opacity: 1; }
+
+.sheet { background: var(--sheet); border-radius: 16px; padding: clamp(18px, 4vw, 32px); box-shadow: 0 1px 3px rgba(20, 30, 60, 0.06), 0 8px 24px rgba(20, 30, 60, 0.05); display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.qhead { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; align-items: baseline; }
+.qhead h2 { font-family: var(--f-display); font-weight: 600; font-size: 1.45rem; margin: 0; }
+.tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.tag { font-size: 0.75rem; padding: 3px 9px; border-radius: 99px; background: var(--tint); color: var(--muted); }
+.argument { font-family: var(--f-logic); font-size: clamp(1.25rem, 3.2vw, 1.6rem); text-align: center; line-height: 1.6; text-wrap: balance; }
+.argument .there { font-family: var(--f-body); font-size: 0.7em; color: var(--muted); }
+.answers { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+.answers .btn { min-width: 180px; }
+.feedback { border-radius: 12px; padding: 12px 16px; font-weight: 500; }
+.feedback.right { background: var(--good-bg); color: var(--good); }
+.feedback.wrong { background: var(--bad-bg); color: var(--red); }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; border-top: 1px solid var(--tint); padding-top: 18px; }
+.loading { text-align: center; color: var(--muted); padding: 28px 0; }
+
+.panel { display: flex; flex-direction: column; gap: 16px; }
+.panel h3 { font-family: var(--f-display); font-weight: 600; font-size: 1.25rem; margin: 0; }
+.panel h4, .box h4 { margin: 0; font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
+.verdict { display: inline-block; font-weight: 600; padding: 6px 14px; border-radius: 99px; color: var(--sheet); }
+.verdict.yes { background: var(--navy); }
+.verdict.no { background: var(--red); }
+.p-note { color: var(--muted); font-size: 0.92rem; margin: 0; max-width: 72ch; }
+.box { background: var(--tint); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.twocol { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 760px) { .twocol { grid-template-columns: minmax(0, 1fr); } }
+
+/* model display and builder */
+.modelsum { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0; font-family: var(--f-logic); font-size: 1.08rem; }
+.modelsum dt { color: var(--muted); }
+.modelsum dd { margin: 0; overflow-wrap: anywhere; }
+.stepperline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 0.95rem; }
+.stepperline button { width: 36px; height: 36px; border-radius: 8px; border: 1px solid var(--rule); background: var(--sheet); color: var(--ink); font-size: 1.1rem; cursor: pointer; }
+.stepperline button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.stepperline output { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 1.2em; text-align: center; }
+.namesel { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+.namesel label { display: inline-flex; gap: 8px; align-items: center; font-family: var(--f-logic); font-size: 1.1rem; }
+.namesel select { font: inherit; font-family: var(--f-body); font-size: 1rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--rule); background: var(--sheet); color: var(--ink); }
+.gridwrap { overflow-x: auto; }
+table.grid { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+table.grid th, table.grid td { padding: 6px 10px; text-align: center; border-bottom: 1px solid var(--rule); }
+table.grid th { font-family: var(--f-logic); font-weight: 400; font-size: 1.05rem; }
+table.grid th.small { font-family: var(--f-body); font-size: 0.78rem; color: var(--muted); text-align: left; }
+table.grid td.obj { font-weight: 600; text-align: left; }
+table.grid input { width: 20px; height: 20px; accent-color: var(--navy); cursor: pointer; }
+.relgrids { display: flex; flex-wrap: wrap; gap: 16px 28px; }
+.reltitle { font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; }
+.reltitle i { color: var(--ink); }
+.vals { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.vals li { display: grid; grid-template-columns: 1.6em minmax(0, 1fr); gap: 2px 6px; align-items: baseline; }
+.vals .mk { font-weight: 700; }
+.vals .ok .mk { color: var(--good); } .vals .no .mk { color: var(--red); }
+.vals .ft { font-family: var(--f-logic); font-size: 1.08rem; }
+.vals .role { font-size: 0.75rem; color: var(--muted); margin-right: 6px; font-family: var(--f-body); }
+
+/* evaluation tree */
+.evaltree, .evaltree ul { list-style: none; margin: 0; padding: 0; }
+.evaltree ul { margin-left: 14px; padding-left: 14px; border-left: 1.5px solid var(--rule); }
+.evaltree li { margin: 6px 0; }
+.enode { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; background: var(--sheet); border-radius: 10px; padding: 8px 10px; border: 1.5px solid transparent; }
+.enode.ok { border-color: var(--good); }
+.enode.no { border-color: var(--red); background: var(--bad-bg); }
+.enode .ef { font-family: var(--f-logic); font-size: 1.05rem; overflow-wrap: anywhere; }
+.enode .ea { font-size: 0.85rem; color: var(--muted); margin-left: 6px; white-space: nowrap; }
+.enode .ea i { color: var(--ink); }
+.enode .eh { grid-column: 1 / -1; font-size: 0.82rem; color: var(--muted); }
+.tf { display: inline-flex; gap: 4px; }
+.tf button { font-family: var(--f-logic); font-size: 1rem; min-width: 38px; height: 34px; border-radius: 8px; border: 1px solid var(--rule); background: var(--bg); color: var(--ink); cursor: pointer; }
+.tf button[aria-pressed="true"] { background: var(--navy); color: var(--sheet); border-color: var(--navy); }
+.tf button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.tf .shown { font-family: var(--f-logic); font-weight: 600; min-width: 1.4em; text-align: center; }
+.evalbox { background: var(--tint); border-radius: 14px; padding: 14px; overflow-x: auto; }
+details.formula { background: var(--tint); border-radius: 12px; padding: 0 14px; }
+details.formula summary { cursor: pointer; padding: 10px 0; font-family: var(--f-logic); font-size: 1.08rem; }
+details.formula summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+details.formula .evalbox { padding: 0 0 12px; background: none; }
+
+/* proof puzzle */
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 760px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+.colttl { font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin-bottom: 6px; }
+.placed, .pool { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; min-height: 52px; }
+.placed { counter-reset: step; background: var(--sheet); border: 1.5px dashed var(--rule); border-radius: 12px; padding: 8px; }
+.placed:empty::before { content: "Tap steps to add them here, in order."; color: var(--muted); font-size: 0.88rem; padding: 6px; }
+.stepbtn { width: 100%; text-align: left; font: inherit; font-size: 0.95rem; line-height: 1.45; background: var(--sheet); color: var(--ink); border: 1px solid var(--rule); border-radius: 10px; padding: 8px 10px; cursor: pointer; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
+.stepbtn:hover { border-color: var(--navy); }
+.stepbtn:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.placed .stepbtn { background: var(--tint); border-color: transparent; }
+.placed .stepbtn::before { counter-increment: step; content: counter(step) "."; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pool .stepbtn::before { content: "+"; color: var(--navy); font-weight: 700; }
+.stepbtn.bad { border-color: var(--red); background: var(--bad-bg); }
+.stepbtn.good { border-color: var(--good); }
+.placed li.ind2 { margin-left: 1.2em; } .placed li.ind3 { margin-left: 2.4em; } .placed li.ind4 { margin-left: 3.6em; }
+.proof { background: var(--tint); border-radius: 14px; padding: 16px 18px; min-width: 0; }
+.proof ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.proof li.ind1 { padding-left: 1.3em; } .proof li.ind2 { padding-left: 2.6em; } .proof li.ind3 { padding-left: 3.9em; } .proof li.ind4 { padding-left: 5.2em; }
+.proof li.case { font-weight: 600; }
+.proof li.contra { color: var(--red); }
+.proof li.end { font-weight: 600; }
+
+details.ref { background: var(--sheet); border-radius: 16px; padding: 4px clamp(18px, 4vw, 32px); }
+details.ref summary { cursor: pointer; padding: 16px 0; font-family: var(--f-display); font-weight: 600; font-size: 1.2rem; }
+details.ref summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+details.ref .refbody { padding-bottom: 20px; display: flex; flex-direction: column; gap: 10px; max-width: 72ch; }
+details.ref p { margin: 0; }
+footer { color: var(--muted); font-size: 0.82rem; text-align: center; }
+@media (max-width: 520px) { .answers .btn { min-width: 0; flex: 1 1 140px; } .enode { grid-template-columns: minmax(0, 1fr); } }
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Models Trainer</h1>
+      <p class="lede">Practice with the semantics of first-order logic. Decide whether arguments are valid, then justify the answer by building a countermodel or putting together a proof about models. Or work out, assignment by assignment, whether a formula is true in a model.</p>
+    </div>
+    <div class="score" aria-live="polite"><span id="scoreText">No answers yet</span><button class="linkish" id="resetScore" type="button" hidden>Reset</button></div>
+  </header>
+
+  <section class="settings" aria-label="Question settings">
+    <div class="group"><span class="label" id="lgMode">Practise</span>
+      <div class="seg" role="radiogroup" aria-labelledby="lgMode">
+        <input type="radio" name="mode" id="mode-arg" value="arg" checked><label for="mode-arg">Arguments</label>
+        <input type="radio" name="mode" id="mode-eval" value="eval"><label for="mode-eval">Truth in a model</label>
+      </div>
+    </div>
+    <div class="group"><span class="label" id="lgLevel">Level</span>
+      <div class="seg" role="radiogroup" aria-labelledby="lgLevel">
+        <input type="radio" name="level" id="level-easy" value="easy" checked><label for="level-easy">Easy</label>
+        <input type="radio" name="level" id="level-medium" value="medium"><label for="level-medium">Medium</label>
+        <input type="radio" name="level" id="level-hard" value="hard"><label for="level-hard">Hard</label>
+      </div>
+    </div>
+    <label class="check"><input type="checkbox" id="identity"> Include identity</label>
+  </section>
+
+  <main class="sheet" id="sheet" aria-live="polite"></main>
+
+  <details class="ref">
+    <summary>How this works</summary>
+    <div class="refbody">
+      <p>A <strong>model</strong> M has a non-empty domain of objects (here numbered 1, 2, 3, …), an object <i>a</i><sup>M</sup> for each name <i>a</i>, and an extension <i>F</i><sup>M</sup> for each predicate <i>F</i>: a set of objects for a one-place predicate, and a set of ordered pairs for a two-place one.</p>
+      <p>A formula with free variables is true or false in M only relative to an <strong>assignment</strong> of objects to its variables. (∀<i>x</i>)φ is true just when φ is true whichever object is assigned to <i>x</i>, with the other variables keeping their assignments. (∃<i>x</i>)φ is true just when φ is true for at least one object assigned to <i>x</i>.</p>
+      <p>In <strong>Truth in a model</strong>, and when you check a countermodel, you work out the truth value of every part of a formula under every assignment the quantifiers call for. Then you check your values.</p>
+      <p>An argument is <strong>valid</strong> just when every model of its premises makes its conclusion true. Show that an argument is invalid by building a model where its premises are true and its conclusion false. Show that it is valid by supposing there is such a model, with the aim of deriving a contradiction. In the proof puzzles, <i>d</i>₁, <i>d</i>₂, … name objects of M that the reasoning introduces. At Medium and Hard, some of the steps on offer are invalid and must be left out.</p>
+    </div>
+  </details>
+  <footer>Questions are generated at random. Every verdict is checked by a tree-style search, every countermodel by computing its truth values, and every proof is checked before it is shown.</footer>
+</div>
+
+<script>
+// ===== Logic engine: formulas, tree prover, models, question generation =====
+const LogicEngine = (function () {
+  'use strict';
+  const P = (p, ...args) => ({ t: 'pred', p, args });
+  const Eq = (a, b) => ({ t: 'eq', a, b });
+  const Not = f => ({ t: 'not', f });
+  const Bin = (t, l, r) => ({ t, l, r });
+  const And = (l, r) => Bin('and', l, r);
+  const Or = (l, r) => Bin('or', l, r);
+  const Imp = (l, r) => Bin('imp', l, r);
+  const All = (v, f) => ({ t: 'all', v, f });
+  const Ex = (v, f) => ({ t: 'ex', v, f });
+  const SYM = { and: '∧', or: '∨', imp: '→' };
+  const NAMES = 'abcdefgh';
+  const isName = s => NAMES.includes(s);
+  const isBin = f => f.t === 'and' || f.t === 'or' || f.t === 'imp';
+
+  function show(f, top = true) {
+    switch (f.t) {
+      case 'pred': return f.p + f.args.join('');
+      case 'eq': return f.a + ' = ' + f.b;
+      case 'not': return '¬' + show(f.f, false);
+      case 'and': case 'or': case 'imp': {
+        const s = show(f.l, false) + ' ' + SYM[f.t] + ' ' + show(f.r, false);
+        return top ? s : '(' + s + ')';
+      }
+      case 'all': case 'ex': {
+        const q = f.t === 'all' ? '∀' : '∃';
+        const b = f.f;
+        const needParens = b.t === 'eq' || (b.t === 'not' && b.f.t === 'eq');
+        return q + f.v + (needParens ? '(' + show(b) + ')' : show(b, false));
+      }
+    }
+    throw new Error('bad formula');
+  }
+  const key = f => show(f);
+
+  function subst(f, v, c) {
+    switch (f.t) {
+      case 'pred': return P(f.p, ...f.args.map(x => (x === v ? c : x)));
+      case 'eq': return Eq(f.a === v ? c : f.a, f.b === v ? c : f.b);
+      case 'not': return Not(subst(f.f, v, c));
+      case 'and': case 'or': case 'imp': return Bin(f.t, subst(f.l, v, c), subst(f.r, v, c));
+      case 'all': case 'ex': return f.v === v ? f : { t: f.t, v: f.v, f: subst(f.f, v, c) };
+    }
+  }
+  function namesIn(f, set) {
+    switch (f.t) {
+      case 'pred': f.args.forEach(a => isName(a) && set.add(a)); break;
+      case 'eq': [f.a, f.b].forEach(a => isName(a) && set.add(a)); break;
+      case 'not': namesIn(f.f, set); break;
+      case 'all': case 'ex': namesIn(f.f, set); break;
+      default: namesIn(f.l, set); namesIn(f.r, set);
+    }
+    return set;
+  }
+  function predsIn(f, map) {
+    switch (f.t) {
+      case 'pred': map.set(f.p, f.args.length); break;
+      case 'eq': map.set('=', 2); break;
+      case 'not': case 'all': case 'ex': predsIn(f.f, map); break;
+      default: predsIn(f.l, map); predsIn(f.r, map);
+    }
+    return map;
+  }
+  function size(f) {
+    switch (f.t) {
+      case 'pred': case 'eq': return 1;
+      case 'not': case 'all': case 'ex': return 1 + size(f.f);
+      default: return 1 + size(f.l) + size(f.r);
+    }
+  }
+  // no binary node with identical sides, no triple negation
+  function nontrivial(f) {
+    switch (f.t) {
+      case 'pred': case 'eq': return true;
+      case 'not': return !(f.f.t === 'not' && f.f.f.t === 'not') && nontrivial(f.f);
+      case 'all': case 'ex': return nontrivial(f.f);
+      default: return key(f.l) !== key(f.r) && key(f.l) !== key(Not(f.r)) && key(f.r) !== key(Not(f.l)) && nontrivial(f.l) && nontrivial(f.r);
+    }
+  }
+
+  // ---------- Tree prover ----------
+  function kind(f) {
+    if (f.t === 'not') return { not: 'notnot', and: 'notand', or: 'notor', imp: 'notimp', all: 'notall', ex: 'notex' }[f.f.t] || 'lit';
+    return { and: 'and', or: 'or', imp: 'imp', all: 'all', ex: 'ex' }[f.t] || 'lit';
+  }
+  const NONBRANCH = { notnot: '¬¬', and: '∧', notor: '¬∨', notimp: '¬→', notall: '¬∀', notex: '¬∃' };
+  const BRANCH = { or: '∨', imp: '→', notand: '¬∧' };
+  const isLit = f => f.t === 'pred' || f.t === 'eq' || (f.t === 'not' && (f.f.t === 'pred' || f.f.t === 'eq'));
+
+  function variants(f, from, to) {
+    // all ways of replacing a non-empty subset of occurrences of `from` with `to` in a literal
+    const neg = f.t === 'not';
+    const a = neg ? f.f : f;
+    const terms = a.t === 'pred' ? a.args.slice() : [a.a, a.b];
+    const pos = terms.map((t, i) => (t === from ? i : -1)).filter(i => i >= 0);
+    const out = [];
+    for (let m = 1; m < (1 << pos.length); m++) {
+      const ts = terms.slice();
+      pos.forEach((p, k) => { if (m & (1 << k)) ts[p] = to; });
+      const g = a.t === 'pred' ? P(a.p, ...ts) : Eq(ts[0], ts[1]);
+      out.push(neg ? Not(g) : g);
+    }
+    return out;
+  }
+
+  function prove(items, opts = {}) {
+    const maxLines = opts.maxLines || 80, maxNames = opts.maxNames || 4;
+    let num = 0, aborted = false;
+    const opens = [];
+    const root = { lines: [], kids: null, end: null };
+
+    function close(b, by) { b.closed = true; b.node.end = { closed: true, by }; }
+    function add(b, f, just, force) {
+      const k = key(f);
+      if (!force && b.keys.has(k)) return null;
+      num++;
+      if (num > maxLines) aborted = true;
+      const line = { n: num, f, text: k, just, tick: false };
+      b.node.lines.push(line);
+      const e = { f, key: k, line, done: false, inst: new Set() };
+      b.entries.push(e);
+      if (!b.keys.has(k)) b.keys.set(k, e);
+      namesIn(f, b.names);
+      if (f.t === 'not' && f.f.t === 'eq' && f.f.a === f.f.b) { close(b, [num]); return e; }
+      let other = b.keys.get(key(Not(f)));
+      if (!other && f.t === 'not') other = b.keys.get(key(f.f));
+      if (other) close(b, [other.line.n, num]);
+      return e;
+    }
+    function copy(b, node) {
+      const nb = { entries: [], keys: new Map(), names: new Set(b.names), node, closed: false };
+      for (const e of b.entries) {
+        const ne = Object.assign({}, e, { inst: new Set(e.inst) });
+        nb.entries.push(ne);
+        if (!nb.keys.has(ne.key)) nb.keys.set(ne.key, ne);
+      }
+      return nb;
+    }
+    function fresh(b) {
+      if (b.names.size >= maxNames) return null;
+      for (const c of NAMES) if (!b.names.has(c)) return c;
+      return null;
+    }
+    function closesWith(b, v) {
+      if (v.t === 'not' && v.f.t === 'eq' && v.f.a === v.f.b) return true;
+      if (b.keys.has(key(Not(v)))) return true;
+      return v.t === 'not' && b.keys.has(key(v.f));
+    }
+    function eqStep(b) {
+      const eqs = b.entries.filter(e => e.f.t === 'eq' && e.f.a !== e.f.b);
+      if (!eqs.length) return false;
+      const lits = b.entries.filter(e => isLit(e.f));
+      for (const q of eqs) {
+        for (const [from, to] of [[q.f.a, q.f.b], [q.f.b, q.f.a]]) {
+          for (const L of lits) {
+            for (const v of variants(L.f, from, to)) {
+              if (b.keys.has(key(v))) continue;
+              if (closesWith(b, v)) {
+                const refs = L === q ? `${q.line.n}` : `${L.line.n}, ${q.line.n}`;
+                add(b, v, `${refs}, =`);
+                return true;
+              }
+            }
+          }
+        }
+      }
+      return false;
+    }
+    function applyNB(b, e) {
+      const f = e.f, n = e.line.n, k = kind(f), j = `${n}, ${NONBRANCH[k]}`;
+      e.done = true; e.line.tick = true; e.line.tickAt = num + 1;
+      const out = [];
+      if (k === 'notnot') out.push(f.f.f);
+      else if (k === 'and') out.push(f.l, f.r);
+      else if (k === 'notor') out.push(Not(f.f.l), Not(f.f.r));
+      else if (k === 'notimp') out.push(f.f.l, Not(f.f.r));
+      else if (k === 'notall') out.push(Ex(f.f.v, Not(f.f.f)));
+      else if (k === 'notex') out.push(All(f.f.v, Not(f.f.f)));
+      for (const g of out) { if (b.closed) break; add(b, g, j); }
+    }
+    function run(b) {
+      while (!b.closed) {
+        if (aborted) return;
+        let e = b.entries.find(x => !x.done && NONBRANCH[kind(x.f)]);
+        if (e) { applyNB(b, e); continue; }
+        e = b.entries.find(x => !x.done && kind(x.f) === 'ex');
+        if (e) {
+          const c = fresh(b);
+          if (!c) { aborted = true; return; }
+          e.done = true; e.line.tick = true; e.line.tickAt = num + 1;
+          add(b, subst(e.f.f, e.f.v, c), `${e.line.n}, ∃ (${c} new)`);
+          continue;
+        }
+        let did = false;
+        const unis = b.entries.filter(x => kind(x.f) === 'all');
+        if (unis.length) {
+          if (b.names.size === 0) b.names.add('a');
+          outer: for (const u of unis) {
+            for (const c of [...b.names].sort()) {
+              if (u.inst.has(c)) continue;
+              u.inst.add(c);
+              const r = add(b, subst(u.f.f, u.f.v, c), `${u.line.n}, ∀`);
+              if (r || b.closed) { did = true; break outer; }
+            }
+          }
+        }
+        if (did) continue;
+        if (eqStep(b)) continue;
+        e = b.entries.find(x => !x.done && BRANCH[kind(x.f)]);
+        if (e) {
+          e.done = true; e.line.tick = true; e.line.tickAt = num + 1;
+          const f = e.f, k = kind(f);
+          const [L, R] = k === 'or' ? [f.l, f.r] : k === 'imp' ? [Not(f.l), f.r] : [Not(f.f.l), Not(f.f.r)];
+          const n1 = { lines: [], kids: null, end: null }, n2 = { lines: [], kids: null, end: null };
+          b.node.kids = [n1, n2];
+          const b1 = copy(b, n1), b2 = copy(b, n2), j = `${e.line.n}, ${BRANCH[k]}`;
+          add(b1, L, j, true); run(b1);
+          if (aborted) return;
+          add(b2, R, j, true); run(b2);
+          return;
+        }
+        b.node.end = { closed: false };
+        opens.push(b);
+        return;
+      }
+    }
+    const b0 = { entries: [], keys: new Map(), names: new Set(), node: root, closed: false };
+    for (const it of items) { if (!b0.closed) add(b0, it.f, it.just, true); }
+    run(b0);
+    if (opens[0]) opens[0].node.end.countermodel = true;
+    return { root, closed: !aborted && opens.length === 0, aborted, open: opens[0] || null, lines: num };
+  }
+
+  // ---------- Models ----------
+  function modelFromBranch(b, formulas) {
+    const preds = new Map();
+    formulas.forEach(f => predsIn(f, preds));
+    const names = [...b.names].sort();
+    formulas.forEach(f => namesIn(f, new Set()).forEach(n => { if (!names.includes(n)) names.push(n); }));
+    names.sort();
+    const parent = {};
+    names.forEach(n => (parent[n] = n));
+    const find = x => (parent[x] === x ? x : (parent[x] = find(parent[x])));
+    b.entries.forEach(e => { if (e.f.t === 'eq') { const a = find(e.f.a), c = find(e.f.b); if (a !== c) parent[c < a ? a : c] = c < a ? c : a; } });
+    const reps = [];
+    names.forEach(n => { const r = find(n); if (!reps.includes(r)) reps.push(r); });
+    const domainSize = Math.max(1, reps.length);
+    const ref = {};
+    names.forEach(n => (ref[n] = reps.indexOf(find(n)) + 1));
+    const ext = {}, props = {};
+    preds.forEach((ar, p) => { if (p !== '=') { if (ar === 0) props[p] = false; else ext[p] = new Set(); } });
+    b.entries.forEach(e => {
+      if (e.f.t === 'pred') {
+        if (e.f.args.length === 0) props[e.f.p] = true;
+        else ext[e.f.p].add(e.f.args.map(a => ref[a]).join(','));
+      }
+    });
+    // propositional: which letters are fixed by the branch
+    const fixed = {};
+    b.entries.forEach(e => {
+      if (e.f.t === 'pred' && !e.f.args.length) fixed[e.f.p] = true;
+      if (e.f.t === 'not' && e.f.f.t === 'pred' && !e.f.f.args.length) fixed[e.f.f.p] = true;
+    });
+    return { domain: Array.from({ length: domainSize }, (_, i) => i + 1), ref, ext, props, fixed, preds };
+  }
+  function evalF(f, M, env = {}) {
+    const val = t => (t in env ? env[t] : M.ref[t]);
+    switch (f.t) {
+      case 'pred': return f.args.length === 0 ? !!M.props[f.p] : M.ext[f.p].has(f.args.map(val).join(','));
+      case 'eq': return val(f.a) === val(f.b);
+      case 'not': return !evalF(f.f, M, env);
+      case 'and': return evalF(f.l, M, env) && evalF(f.r, M, env);
+      case 'or': return evalF(f.l, M, env) || evalF(f.r, M, env);
+      case 'imp': return !evalF(f.l, M, env) || evalF(f.r, M, env);
+      case 'all': return M.domain.every(d => evalF(f.f, M, Object.assign({}, env, { [f.v]: d })));
+      case 'ex': return M.domain.some(d => evalF(f.f, M, Object.assign({}, env, { [f.v]: d })));
+    }
+  }
+  // truth tables (propositional)
+  function atomsOf(fs) { const s = new Set(); fs.forEach(f => predsIn(f, new Map()).forEach((a, p) => s.add(p))); return [...s].sort(); }
+  function* valuations(atoms) {
+    for (let m = 0; m < (1 << atoms.length); m++) {
+      const props = {};
+      atoms.forEach((a, i) => (props[a] = !!(m & (1 << i))));
+      yield { domain: [1], ref: {}, ext: {}, props };
+    }
+  }
+  function satisfiable(fs) { for (const M of valuations(atomsOf(fs))) if (fs.every(f => evalF(f, M))) return true; return false; }
+
+  // ---------- Random helpers ----------
+  const rnd = Math.random;
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  const pickW = ws => { let t = ws.reduce((s, w) => s + w[1], 0) * rnd(); for (const [v, w] of ws) { if ((t -= w) < 0) return v; } return ws[0][0]; };
+  const maybeNeg = (f, p) => (rnd() < p ? Not(f) : f);
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const randInt = (lo, hi) => lo + Math.floor(rnd() * (hi - lo + 1));
+
+  // ---------- Propositional generation ----------
+  const PROP_CFG = {
+    easy: { atoms: ['A', 'B'], depth: 2, prem: [1, 2], set: [2, 2], maxLines: 16, maxLen: 13 },
+    medium: { atoms: ['A', 'B', 'C'], depth: 2, prem: [2, 3], set: [2, 3], maxLines: 28, maxLen: 17 },
+    hard: { atoms: ['A', 'B', 'C', 'D'], depth: 3, prem: [2, 3], set: [3, 3], maxLines: 44, maxLen: 26 },
+  };
+  function rp(atoms, d) {
+    const leafP = d <= 0 ? 1 : d === 1 ? 0.4 : 0.15;
+    if (rnd() < leafP) return maybeNeg(P(pick(atoms)), 0.25);
+    if (rnd() < 0.12) { const s = rp(atoms, d - 1); return isBin(s) ? Not(s) : s; }
+    return Bin(pickW([['and', 3], ['or', 3], ['imp', 4]]), rp(atoms, d - 1), rp(atoms, d - 1));
+  }
+
+  // ---------- First-order generation ----------
+  const FO_CFG = {
+    easy: { level: 0, preds: ['F', 'G'], names: ['a'], prem: [1, 2], set: [2, 2], maxLines: 18, maxNames: 3, rel: false, maxLen: 16 },
+    medium: { level: 1, preds: ['F', 'G', 'H'], names: ['a', 'b'], prem: [2, 2], set: [2, 3], maxLines: 30, maxNames: 3, rel: false, maxLen: 20 },
+    hard: { level: 2, preds: ['F', 'G', 'H'], names: ['a', 'b'], prem: [2, 2], set: [3, 3], maxLines: 48, maxNames: 4, rel: true, maxLen: 24 },
+  };
+  function matrix(v, cfg) {
+    const k = cfg.level === 0 ? pickW([[1, 1], [2, 2]]) : pickW([[1, 2], [2, 4], [3, 1]]);
+    const ps = shuffle(cfg.preds.slice());
+    if (k === 1) return maybeNeg(P(ps[0], v), 0.25);
+    if (k === 2) return Bin(pickW([['imp', 4], ['and', 3], ['or', 2]]), maybeNeg(P(ps[0], v), 0.15), maybeNeg(P(ps[1], v), 0.2));
+    return Imp(P(ps[0], v), Bin(pick(['and', 'or']), P(ps[1], v), maybeNeg(P(ps[2] || ps[0], v), 0.2)));
+  }
+  const quant = cfg => ({ t: pick(['all', 'ex']), v: 'x', f: matrix('x', cfg) });
+  function ground(cfg) {
+    const n = pick(cfg.names), ps = shuffle(cfg.preds.slice());
+    if (cfg.level > 0 && rnd() < 0.3) return Bin(pick(['imp', 'or', 'and']), maybeNeg(P(ps[0], n), 0.2), maybeNeg(P(ps[1], n), 0.2));
+    return maybeNeg(P(ps[0], n), 0.35);
+  }
+  function relational(cfg) {
+    const Q = () => pick(['all', 'ex']);
+    const [F] = shuffle(cfg.preds.slice());
+    const t = randInt(0, 7);
+    switch (t) {
+      case 0: return maybeNeg({ t: Q(), v: 'x', f: { t: Q(), v: 'y', f: P('R', 'x', 'y') } }, 0.15);
+      case 1: return All('x', Imp(P(F, 'x'), { t: Q(), v: 'y', f: P('R', 'x', 'y') }));
+      case 2: return Ex('x', And(P(F, 'x'), { t: Q(), v: 'y', f: P('R', 'y', 'x') }));
+      case 3: return All('x', All('y', Imp(P('R', 'x', 'y'), P('R', 'y', 'x'))));
+      case 4: return { t: Q(), v: 'x', f: maybeNeg(P('R', 'x', 'x'), 0.4) };
+      case 5: return maybeNeg(P('R', ...shuffle(['a', 'b'])), 0.4);
+      case 6: return All('x', Imp(P('R', 'a', 'x'), P(F, 'x')));
+      default: return { t: Q(), v: 'x', f: P('R', 'x', 'a') };
+    }
+  }
+  function foFormula(cfg) {
+    const r = rnd();
+    if (cfg.rel && r < 0.45) return relational(cfg);
+    if (r < 0.62) return maybeNeg(quant(cfg), 0.15);
+    if (r < 0.8 && cfg.level > 0) return Bin(pick(['imp', 'or', 'and']), quant(cfg), rnd() < 0.5 ? quant(cfg) : ground(cfg));
+    return ground(cfg);
+  }
+  function identityFormula() {
+    return pick([
+      Eq('a', 'b'), Not(Eq('a', 'b')),
+      All('x', Imp(P('F', 'x'), Eq('x', 'a'))),
+      Ex('x', And(P('F', 'x'), Eq('x', 'a'))),
+      All('x', Eq('x', 'a')),
+      Ex('x', Not(Eq('x', 'a'))),
+      And(P('F', 'a'), Not(P('F', 'b'))),
+    ]);
+  }
+  function identityGround() {
+    return pick([P('F', 'a'), P('F', 'b'), Not(P('F', 'a')), Not(P('F', 'b')), Eq('a', 'b'), Not(Eq('a', 'b')), P('G', 'a'), P('G', 'b')]);
+  }
+
+  // ---------- Question assembly ----------
+  function treeItems(q) {
+    if (q.type === 'arg') return q.premises.map(f => ({ f, just: 'premise' })).concat([{ f: Not(q.conclusion), just: 'negated conclusion' }]);
+    if (q.type === 'lt') return [{ f: Not(q.formula), just: 'negated formula' }];
+    return q.set.map(f => ({ f, just: 'in set' }));
+  }
+  const formulasOf = q => (q.type === 'arg' ? q.premises.concat([q.conclusion]) : q.type === 'lt' ? [q.formula] : q.set);
+  function verifyModel(q, M) {
+    if (q.type === 'arg') return q.premises.every(f => evalF(f, M)) && !evalF(q.conclusion, M);
+    if (q.type === 'lt') return !evalF(q.formula, M);
+    return q.set.every(f => evalF(f, M));
+  }
+  const distinct = fs => new Set(fs.map(key)).size === fs.length;
+
+  function candidate(logic, type, level, identity) {
+    if (logic === 'prop') {
+      const c = PROP_CFG[level];
+      const gen = d => rp(c.atoms, d);
+      const ok = f => nontrivial(f) && key(f).length <= c.maxLen && size(f) > 1;
+      if (type === 'arg') {
+        const n = randInt(c.prem[0], c.prem[1]);
+        const premises = Array.from({ length: n }, () => gen(c.depth));
+        const conclusion = rnd() < 0.5 ? maybeNeg(P(pick(c.atoms)), 0.3) : gen(c.depth - (level === 'hard' ? 1 : 0));
+        if (!premises.every(ok) || !nontrivial(conclusion) || key(conclusion).length > c.maxLen) return null;
+        return { logic, type, premises, conclusion };
+      }
+      if (type === 'lt') {
+        const f = rnd() < 0.6 ? Imp(gen(c.depth - 1), gen(c.depth - 1)) : gen(c.depth + 1);
+        if (!nontrivial(f) || key(f).length > c.maxLen + 6 || atomsOf([f]).length < 2) return null;
+        return { logic, type, formula: f };
+      }
+      const set = Array.from({ length: randInt(c.set[0], c.set[1]) }, () => gen(c.depth));
+      if (!set.every(ok)) return null;
+      return { logic, type, set };
+    }
+    const c = FO_CFG[level];
+    const useId = identity && rnd() < 0.5;
+    const gen = () => foFormula(c);
+    const len = f => key(f).length <= c.maxLen;
+    if (type === 'arg') {
+      let premises, conclusion;
+      if (useId) {
+        premises = shuffle([identityFormula(), rnd() < 0.6 ? identityGround() : gen()]).slice(0, randInt(1, 2));
+        conclusion = rnd() < 0.7 ? identityGround() : identityFormula();
+      } else {
+        premises = Array.from({ length: randInt(c.prem[0], c.prem[1]) }, gen);
+        conclusion = rnd() < 0.3 ? ground(c) : gen();
+      }
+      if (![...premises, conclusion].every(f => nontrivial(f) && len(f))) return null;
+      return { logic, type, premises, conclusion, identity: useId };
+    }
+    if (type === 'lt') {
+      let f;
+      if (useId) f = Imp(rnd() < 0.5 ? And(identityGround(), identityFormula()) : identityFormula(), identityGround());
+      else f = pickW([['imp', 6], ['or', 2], ['nand', 1]]) === 'imp' ? Imp(gen(), gen()) : rnd() < 0.67 ? Or(gen(), gen()) : Not(And(gen(), gen()));
+      if (!nontrivial(f) || key(f).length > c.maxLen + 12) return null;
+      return { logic, type, formula: f, identity: useId };
+    }
+    const set = Array.from({ length: randInt(c.set[0], c.set[1]) }, gen);
+    if (useId) set[0] = identityFormula();
+    if (useId && set.length > 1) set[1] = identityGround();
+    if (!set.every(f => nontrivial(f) && len(f))) return null;
+    return { logic, type, set, identity: useId };
+  }
+
+  function finish(q, cfg) {
+    const fs = formulasOf(q);
+    if (!distinct(fs)) return null;
+    const tree = prove(treeItems(q), { maxLines: cfg.maxLines, maxNames: cfg.maxNames || 8 });
+    if (tree.aborted || tree.lines > cfg.maxLines) return null;
+    q.tree = tree;
+    // answer: arg -> valid, lt -> logical truth, cons -> consistent
+    q.answer = q.type === 'cons' ? !tree.closed : tree.closed;
+    if (tree.open) {
+      const M = modelFromBranch(tree.open, fs);
+      if (!verifyModel(q, M)) return null;
+      q.model = M;
+    }
+    if (q.logic === 'prop') {
+      // cross-check with truth tables
+      const tt = q.type === 'arg' ? !satisfiable(q.premises.concat([Not(q.conclusion)])) : q.type === 'lt' ? !satisfiable([Not(q.formula)]) : satisfiable(q.set);
+      if (tt !== q.answer) throw new Error('Engine mismatch on ' + fs.map(key).join(', '));
+    }
+    return q;
+  }
+
+  const MIN_EXTRA = { easy: 2, medium: 4, hard: 6 };
+  function generate(opts) {
+    const { logic, type, level } = opts;
+    const identity = logic === 'fo' && !!opts.identity;
+    const cfg = logic === 'prop' ? PROP_CFG[level] : FO_CFG[level];
+    const want = opts.want !== undefined ? opts.want : rnd() < 0.5;
+    const start = Date.now();
+    let fallback = null;
+    for (let i = 0; i < 6000 && Date.now() - start < 1500; i++) {
+      const q0 = candidate(logic, type, level, identity);
+      if (!q0) continue;
+      // cheap prefilter for propositional
+      if (logic === 'prop') {
+        const fs = formulasOf(q0);
+        if (type === 'arg') {
+          if (!satisfiable(q0.premises)) continue;
+          const valid = !satisfiable(q0.premises.concat([Not(q0.conclusion)]));
+          if (valid !== want) continue;
+          if (valid && !satisfiable([Not(q0.conclusion)])) continue; // conclusion a tautology: too easy
+          if (q0.premises.some(p => key(p) === key(q0.conclusion))) continue;
+        } else if (type === 'lt') {
+          if ((!satisfiable([Not(q0.formula)])) !== want) continue;
+          if (!satisfiable([q0.formula])) continue; // skip contradictions
+        } else if (satisfiable(fs) !== want) continue;
+      }
+      if (type === 'arg') {
+        const pp = new Set(); q0.premises.forEach(f => predsIn(f, new Map()).forEach((a, p) => pp.add(p)));
+        if ([...predsIn(q0.conclusion, new Map()).keys()].some(p => !pp.has(p))) continue;
+      }
+      const q = finish(q0, cfg);
+      if (!q) continue;
+      const nItems = treeItems(q).length;
+      if (q.tree.lines < nItems + MIN_EXTRA[level]) continue;
+      if (logic === 'fo') {
+        if (type === 'arg' && q.premises.some(p => key(p) === key(q.conclusion))) continue;
+        if (type === 'arg' && q.answer) {
+          const pt = prove(q.premises.map(f => ({ f, just: '' })), { maxLines: cfg.maxLines, maxNames: cfg.maxNames });
+          if (pt.aborted || pt.closed) continue; // premises must be consistent
+        }
+      }
+      if (q.answer === want) return q;
+      if (!fallback) fallback = q;
+    }
+    return fallback;
+  }
+
+  return { generate, show, key, prove, evalF, Not, P, Eq, And, Or, Imp, All, Ex, PROP_CFG, FO_CFG };
+})();
+if (typeof module !== 'undefined') module.exports = LogicEngine;
+
+</script>
+<script>
+// ===== First-order semantics: model-theoretic reductio proofs, evaluation trees, rendering =====
+const Sem = (function () {
+  'use strict';
+  const LE = LogicEngine;
+  const rnd = Math.random;
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const isVar = t => 'xyzw'.includes(t);
+  const SUB = ['₀', '₁', '₂', '₃', '₄', '₅', '₆', '₇', '₈', '₉'];
+  const I = s => '<i>' + s + '</i>';
+
+  // ---------- formula display, in the module's notation ----------
+  const SYM = { and: '∧', or: '∨', imp: '→' };
+  function fH(f) {
+    switch (f.t) {
+      case 'pred': return I(f.p + f.args.join(''));
+      case 'eq': return I(f.a) + ' = ' + I(f.b);
+      case 'not': return '¬' + (f.f.t === 'eq' ? '(' + fH(f.f) + ')' : fH(f.f));
+      case 'all': case 'ex': return '(' + (f.t === 'all' ? '∀' : '∃') + I(f.v) + ')' + (f.f.t === 'eq' ? '(' + fH(f.f) + ')' : fH(f.f));
+      default: return '(' + fH(f.l) + ' ' + SYM[f.t] + ' ' + fH(f.r) + ')';
+    }
+  }
+  const fkey = f => LE.key(f);
+  function freeVars(f, bound = [], out = new Set()) {
+    switch (f.t) {
+      case 'pred': f.args.forEach(a => { if (isVar(a) && !bound.includes(a)) out.add(a); }); break;
+      case 'eq': [f.a, f.b].forEach(a => { if (isVar(a) && !bound.includes(a)) out.add(a); }); break;
+      case 'not': freeVars(f.f, bound, out); break;
+      case 'all': case 'ex': freeVars(f.f, bound.concat(f.v), out); break;
+      default: freeVars(f.l, bound, out); freeVars(f.r, bound, out);
+    }
+    return out;
+  }
+  function namesOf(f, out = new Set()) {
+    switch (f.t) {
+      case 'pred': f.args.forEach(a => { if (!isVar(a)) out.add(a); }); break;
+      case 'eq': [f.a, f.b].forEach(a => { if (!isVar(a)) out.add(a); }); break;
+      case 'not': case 'all': case 'ex': namesOf(f.f, out); break;
+      default: namesOf(f.l, out); namesOf(f.r, out);
+    }
+    return out;
+  }
+  function predsOf(f, out = new Map()) {
+    switch (f.t) {
+      case 'pred': out.set(f.p, f.args.length); break;
+      case 'eq': break;
+      case 'not': case 'all': case 'ex': predsOf(f.f, out); break;
+      default: predsOf(f.l, out); predsOf(f.r, out);
+    }
+    return out;
+  }
+
+  // ---------- objects in proofs ----------
+  // object ids: a name stands for its referent ("a"), witnesses are "d1", "d2", ...
+  const objH = o => (o[0] === 'd' ? I('d') + o.slice(1).split('').map(c => SUB[+c]).join('') : I(o) + '<sup>M</sup>');
+  const ext = p => I(p) + '<sup>M</sup>';
+  const envFor = (f, env) => { const fv = freeVars(f), out = {}; Object.keys(env).forEach(v => { if (fv.has(v)) out[v] = env[v]; }); return out; };
+  const envKey = env => Object.keys(env).sort().map(v => v + ':' + env[v]).join(',');
+  const envH = env => { const ks = Object.keys(env).sort(); if (!ks.length) return ''; const parts = ks.map(v => I(v) + ' is assigned ' + objH(env[v])); return ' when ' + (parts.length === 1 ? parts[0] : parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1]); };
+  const term = (t, env) => (isVar(t) ? env[t] : t);
+  const isAtomic = f => f.t === 'pred' || f.t === 'eq';
+  function stmtH(f, env, sign) {
+    if (f.t === 'pred') {
+      const os = f.args.map(t => objH(term(t, env)));
+      const tup = os.length === 1 ? os[0] : '⟨' + os.join(', ') + '⟩';
+      return tup + (sign ? ' ∈ ' : ' ∉ ') + ext(f.p);
+    }
+    if (f.t === 'eq') return objH(term(f.a, env)) + (sign ? ' = ' : ' ≠ ') + objH(term(f.b, env));
+    return fH(f) + ' is ' + (sign ? 'true' : 'false') + ' in M' + envH(env);
+  }
+
+  // ---------- the reductio tableau ----------
+  function prove(premises, conclusion, opts = {}) {
+    const maxObjs = opts.maxObjs || 4, maxFacts = opts.maxFacts || 90;
+    let FID = 0, aborted = false;
+    const facts = {};
+    const names = new Set(); premises.concat([conclusion]).forEach(f => namesOf(f, names));
+    function St(parent) {
+      this.parent = parent; this.own = [];
+      this.list = parent ? parent.list.slice() : [];
+      this.keys = parent ? new Map(parent.keys) : new Map();
+      this.objs = parent ? parent.objs.slice() : [...names].sort();
+      this.wit = parent ? parent.wit : 0;
+      this.done = parent ? new Set(parent.done) : new Set();
+      this.inst = parent ? new Map([...parent.inst].map(([k, v]) => [k, new Set(v)])) : new Map();
+    }
+    const fk = (f, env, sign) => fkey(f) + '|' + envKey(env) + '|' + (sign ? 'T' : 'F');
+    function add(st, f, env, sign, kind, deps, extra) {
+      env = envFor(f, env);
+      const k = fk(f, env, sign);
+      if (st.keys.has(k)) return null;
+      if (FID > maxFacts) { aborted = true; return null; }
+      const fact = Object.assign({ id: FID++, f, env, sign, kind, deps, st }, extra || {});
+      facts[fact.id] = fact; st.own.push(fact); st.list.push(fact); st.keys.set(k, fact);
+      return fact;
+    }
+    // identity: union of objects through true identity facts, with the facts used
+    function eqGraph(st) {
+      const adj = new Map();
+      st.list.forEach(fa => {
+        if (fa.f.t === 'eq' && fa.sign) {
+          const a = term(fa.f.a, fa.env), b = term(fa.f.b, fa.env);
+          if (a === b) return;
+          [[a, b], [b, a]].forEach(([x, y]) => { if (!adj.has(x)) adj.set(x, []); adj.get(x).push([y, fa.id]); });
+        }
+      });
+      return adj;
+    }
+    function samePath(adj, a, b) { // ids of identity facts linking a and b, or null
+      if (a === b) return [];
+      const prev = new Map([[a, null]]), q = [a];
+      while (q.length) {
+        const x = q.shift();
+        for (const [y, id] of adj.get(x) || []) if (!prev.has(y)) { prev.set(y, [x, id]); if (y === b) { const out = []; let c = b; while (prev.get(c)) { out.push(prev.get(c)[1]); c = prev.get(c)[0]; } return out; } q.push(y); }
+      }
+      return null;
+    }
+    function clash(st) {
+      const atoms = st.list.filter(fa => isAtomic(fa.f));
+      const adj = eqGraph(st);
+      for (const fa of atoms) {
+        if (fa.f.t === 'eq' && !fa.sign) {
+          const p = samePath(adj, term(fa.f.a, fa.env), term(fa.f.b, fa.env));
+          if (p) return { deps: [fa.id, ...p], self: fa, eqs: p };
+        }
+      }
+      for (let i = 0; i < atoms.length; i++) for (let j = 0; j < atoms.length; j++) {
+        const A = atoms[i], B = atoms[j];
+        if (!A.sign || B.sign || A.f.t !== 'pred' || B.f.t !== 'pred' || A.f.p !== B.f.p || A.f.args.length !== B.f.args.length) continue;
+        const eqs = [];
+        let ok = true;
+        for (let k = 0; k < A.f.args.length && ok; k++) { const p = samePath(adj, term(A.f.args[k], A.env), term(B.f.args[k], B.env)); if (!p) ok = false; else eqs.push(...p); }
+        if (ok) { const later = A.id > B.id ? A : B, earlier = later === A ? B : A; return { deps: [A.id, B.id, ...eqs], later, earlier, eqs }; }
+      }
+      return null;
+    }
+    const kind = fa => {
+      const f = fa.f, s = fa.sign;
+      if (f.t === 'not') return 'alpha';
+      if (f.t === 'and') return s ? 'alpha' : 'beta';
+      if (f.t === 'or') return s ? 'beta' : 'alpha';
+      if (f.t === 'imp') return s ? 'beta' : 'alpha';
+      if (f.t === 'all') return s ? 'gamma' : 'delta';
+      if (f.t === 'ex') return s ? 'delta' : 'gamma';
+      return 'atom';
+    };
+    function alpha(st, fa) {
+      const f = fa.f, s = fa.sign, out = [];
+      if (f.t === 'not') out.push([f.f, !s]);
+      else if (f.t === 'and') out.push([f.l, true], [f.r, true]);
+      else if (f.t === 'or') out.push([f.l, false], [f.r, false]);
+      else if (f.t === 'imp') out.push([f.l, true], [f.r, false]);
+      out.forEach(([g, sg]) => add(st, g, fa.env, sg, 'alpha', [fa.id]));
+    }
+    function run(st) {
+      for (let guard = 0; guard < 400; guard++) {
+        if (aborted) return null;
+        const c = clash(st);
+        if (c) return { status: 'contra', st, contra: c, need: closure(c.deps) };
+        let fa = st.list.find(x => !st.done.has(x.id) && kind(x) === 'alpha');
+        if (fa) { st.done.add(fa.id); alpha(st, fa); continue; }
+        fa = st.list.find(x => !st.done.has(x.id) && kind(x) === 'delta');
+        if (fa) {
+          st.done.add(fa.id);
+          if (st.objs.length >= maxObjs + names.size) { aborted = true; return null; }
+          const o = 'd' + (++st.wit); st.objs = st.objs.concat([o]);
+          add(st, fa.f.f, Object.assign({}, fa.env, { [fa.f.v]: o }), fa.sign, 'delta', [fa.id], { obj: o, from: fa });
+          continue;
+        }
+        let did = false;
+        for (const g of st.list.filter(x => kind(x) === 'gamma')) {
+          if (!st.objs.length) {
+            const o = 'd' + (++st.wit); st.objs = [o];
+            add(st, { t: 'pred', p: '__', args: [] }, {}, true, 'nonempty', [], { obj: o });
+          }
+          const seen = st.inst.get(g.id) || new Set();
+          for (const o of st.objs) {
+            if (seen.has(o)) continue;
+            seen.add(o); st.inst.set(g.id, seen);
+            const deps = [g.id];
+            const ne = st.list.find(x => x.kind === 'nonempty' && x.obj === o); if (ne) deps.push(ne.id);
+            const r = add(st, g.f.f, Object.assign({}, g.env, { [g.f.v]: o }), g.sign, 'gamma', deps, { obj: o, from: g });
+            if (r) { did = true; break; }
+          }
+          if (did) break;
+        }
+        if (did) continue;
+        fa = st.list.find(x => !st.done.has(x.id) && kind(x) === 'beta');
+        if (fa) {
+          st.done.add(fa.id);
+          const f = fa.f;
+          const [L, R] = f.t === 'or' ? [[f.l, true], [f.r, true]] : f.t === 'and' ? [[f.l, false], [f.r, false]] : [[f.l, false], [f.r, true]];
+          const branches = [];
+          for (const [g, sg] of [L, R]) {
+            const st2 = new St(st);
+            const cf = add(st2, g, fa.env, sg, 'case', [fa.id]);
+            const r = run(st2);
+            if (!r) return null;
+            if (!r.need.has(cf.id)) return r;
+            branches.push({ r, cf });
+          }
+          const need = new Set([fa.id]);
+          const addClos = id => { if (need.has(id)) return; need.add(id); facts[id].deps.forEach(addClos); };
+          branches.forEach(b => b.r.need.forEach(id => { if (id !== b.cf.id) addClos(id); }));
+          return { status: 'split', st, branches, need, from: fa };
+        }
+        return { status: 'open', st };
+      }
+      return null;
+    }
+    function closure(ids) { const need = new Set(), stack = ids.slice(); while (stack.length) { const id = stack.pop(); if (need.has(id)) continue; need.add(id); facts[id].deps.forEach(d => stack.push(d)); } return need; }
+    const root = new St(null);
+    premises.forEach(p => add(root, p, {}, true, 'given', []));
+    add(root, conclusion, {}, false, 'given', []);
+    const res = run(root);
+    if (!res || aborted) return null;
+    const isClosed = r => r.status === 'contra' || (r.status === 'split' && r.branches.every(b => isClosed(b.r)));
+    if (!isClosed(res)) return null;
+    return { res, facts, premises, conclusion };
+  }
+
+  // ---------- proof lines with prerequisites ----------
+  const listAnd = xs => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1]);
+  function factLine(fa, facts) {
+    const S = d => stmtH(d.f, d.env, d.sign);
+    if (fa.kind === 'nonempty') return 'The domain of M is not empty, so let ' + objH(fa.obj) + ' be some object in it.';
+    if (fa.kind === 'delta') { const src = fa.from; return 'Since ' + S(src) + ', there is an object, call it ' + objH(fa.obj) + ', such that ' + S(fa) + '.'; }
+    if (fa.kind === 'gamma') {
+      const src = fa.from, open = src.f.f, v = I(src.f.v);
+      const every = fH(open) + ' is ' + (fa.sign ? 'true' : 'false') + ' in M' + envH(src.env) + (Object.keys(src.env).length ? ', whatever object ' : ' whatever object ') + v + ' is assigned';
+      return 'Since ' + S(src) + ', ' + every + '. In particular, ' + S(fa) + '.';
+    }
+    const deps = fa.deps.map(id => facts[id]).filter(d => d.kind !== 'nonempty');
+    return 'Since ' + listAnd(deps.map(S)) + ', ' + S(fa) + '.';
+  }
+  function proofLines(P) {
+    const facts = P.facts, lines = [], at = {};
+    const push = (h, ind, kind, prereq) => { const L = { id: lines.length, h, ind, kind, prereq: Array.from(new Set(prereq || [])) }; lines.push(L); return L; };
+    const n = P.premises.length;
+    const intro = push('With the aim of deriving a contradiction, suppose that M is a model in which ' + listAnd(P.premises.map(fH)) + (n > 1 ? ' are' : ' is') + ' true and ' + fH(P.conclusion) + ' is false.', 0, 'intro');
+    Object.values(facts).forEach(f => { if (f.kind === 'given') at[f.id] = intro.id; });
+    const pre = fa => fa.deps.map(id => at[id]).filter(x => x !== undefined);
+    function render(res, stop, ind, inCase) {
+      const start = lines.length;
+      const own = [];
+      for (let s = res.st; s && s !== stop; s = s.parent) own.push(...s.own);
+      own.sort((a, b) => a.id - b.id);
+      for (const fa of own) {
+        if (!res.need.has(fa.id) || fa.kind === 'given' || fa.kind === 'case') continue;
+        const L = push(factLine(fa, facts), ind, 'step', pre(fa));
+        at[fa.id] = L.id;
+      }
+      if (res.status === 'contra') {
+        const c = res.contra;
+        let h;
+        if (c.self) h = c.eqs.length ? 'But ' + listAnd(c.eqs.map(id => stmtH(facts[id].f, facts[id].env, true)).concat([stmtH(c.self.f, c.self.env, false)])) + '. That is a contradiction' : 'But ' + stmtH(c.self.f, c.self.env, false) + ', and nothing is distinct from itself. That is a contradiction';
+        else {
+          const other = c.earlier, eqTxt = c.eqs.length ? ', and ' + listAnd(c.eqs.map(id => stmtH(facts[id].f, facts[id].env, true))) : '';
+          h = 'But we already have ' + stmtH(other.f, other.env, other.sign) + eqTxt + '. That is a contradiction';
+        }
+        h += inCase ? ', so this case cannot arise.' : '.';
+        push(h, ind, 'contra', c.deps.map(id => at[id]).filter(x => x !== undefined).concat(lines.slice(start).map(l => l.id)));
+      }
+      if (res.status === 'split') {
+        const fr = res.from, c1 = res.branches[0].cf, c2 = res.branches[1].cf;
+        push('Since ' + stmtH(fr.f, fr.env, fr.sign) + ', either ' + stmtH(c1.f, c1.env, c1.sign) + ' or ' + stmtH(c2.f, c2.env, c2.sign) + '.', ind, 'step', pre(c1));
+        const before = lines.slice(start).map(l => l.id);
+        let prev = [];
+        res.branches.forEach((b, k) => {
+          const hd = push('Case ' + (k + 1) + ': ' + stmtH(b.cf.f, b.cf.env, b.cf.sign) + '.', ind, 'case', before.concat(prev, pre(b.cf)));
+          at[b.cf.id] = hd.id;
+          const s = lines.length;
+          render(b.r, res.st, ind + 1, true);
+          const blk = lines.slice(s);
+          blk.forEach(l => { if (!l.prereq.includes(hd.id)) l.prereq.push(hd.id); });
+          prev = prev.concat([hd.id], blk.map(l => l.id));
+        });
+      }
+    }
+    render(P.res, null, 1, false);
+    lines.forEach(l => { if (l.id !== intro.id && !l.prereq.includes(intro.id)) l.prereq.push(intro.id); });
+    // a case header must come after the line that set up the split
+    const split = P.res.status === 'split';
+    push((split ? 'Every case leads to a contradiction. ' : '') + 'So there is no such model: every model in which the premises are true makes the conclusion true. The argument is valid.', 0, 'end', lines.map(l => l.id));
+    return lines;
+  }
+  // the β-line ("Since (A ∨ B) is true..., either...") is implicit in case headers: make headers depend on the split formula's line
+  // distractors: tempting but invalid moves
+  function distractors(P, lines, level) {
+    const want = level === 'easy' ? 0 : level === 'medium' ? 1 : 2;
+    if (!want) return [];
+    const facts = Object.values(P.facts);
+    const objsUsed = new Set(); facts.forEach(f => { if (f.obj) objsUsed.add(f.obj); });
+    const known = [...new Set(facts.flatMap(f => Object.values(f.env)).concat([...objsUsed]))];
+    const cands = [];
+    const S = d => stmtH(d.f, d.env, d.sign);
+    facts.forEach(fa => {
+      if (fa.kind === 'delta') {
+        const src = fa.from;
+        // instantiate the existential with an object already in play
+        known.filter(o => o !== fa.obj).forEach(o => {
+          const env = Object.assign({}, src.env, { [src.f.v]: o });
+          cands.push({ h: 'Since ' + S(src) + ', ' + stmtH(src.f.f, envFor(src.f.f, env), fa.sign) + '.', why: 'An existential claim (or a false universal one) tells us only that some object or other does the job. We cannot assume it is ' + objH(o) + ', an object we already know about.' });
+        });
+        // reuse an earlier witness name
+        const earlier = facts.filter(x => x.kind === 'delta' && x.id < fa.id);
+        earlier.forEach(e => {
+          const env = Object.assign({}, src.env, { [src.f.v]: e.obj });
+          cands.push({ h: 'Since ' + S(src) + ', there is an object, call it ' + objH(e.obj) + ', such that ' + stmtH(src.f.f, envFor(src.f.f, env), fa.sign) + '.', why: objH(e.obj) + ' already names an object we know things about. A new existential claim needs a new name, since its witness may be a different object.' });
+        });
+      }
+      if (fa.f.t === 'or' && fa.sign && !isAtomic(fa.f)) cands.push({ h: 'Since ' + S(fa) + ', ' + stmtH(fa.f.l, envFor(fa.f.l, fa.env), true) + '.', why: 'A disjunction can be true while that disjunct is false.' });
+      if (fa.f.t === 'imp' && fa.sign) cands.push({ h: 'Since ' + S(fa) + ', ' + stmtH(fa.f.r, envFor(fa.f.r, fa.env), true) + '.', why: 'A conditional can be true while its consequent is false, namely when its antecedent is false.' });
+      if (fa.f.t === 'and' && !fa.sign) cands.push({ h: 'Since ' + S(fa) + ', ' + stmtH(fa.f.l, envFor(fa.f.l, fa.env), false) + '.', why: 'A conjunction is false whenever either conjunct is false, so this conjunct need not be false.' });
+    });
+    const real = new Set(lines.map(l => l.h));
+    const out = [];
+    for (const c of shuffle(cands)) { if (out.length >= want) break; if (real.has(c.h) || out.some(o => o.h === c.h) || /(\S+) = \1\.$/.test(c.h.replace(/<[^>]+>/g, ''))) continue; out.push(c); }
+    return out;
+  }
+
+  // ---------- evaluation trees (truth in a model) ----------
+  function evalTree(f, M, env = {}) {
+    const node = { f, env: envFor(f, env), val: LE.evalF(f, M, env), kids: [] };
+    if (f.t === 'all' || f.t === 'ex') node.kids = M.domain.map(d => evalTree(f.f, M, Object.assign({}, env, { [f.v]: d })));
+    else if (f.t === 'not') node.kids = [evalTree(f.f, M, env)];
+    else if (!isAtomic(f)) node.kids = [evalTree(f.l, M, env), evalTree(f.r, M, env)];
+    return node;
+  }
+  const countNodes = n => 1 + n.kids.reduce((s, k) => s + countNodes(k), 0);
+  const envNumH = env => { const ks = Object.keys(env).sort(); return ks.length ? ks.map(v => I(v) + ' ↦ ' + env[v]).join(', ') : ''; };
+  function atomQuestion(f, env, M) {
+    const val = t => (isVar(t) ? env[t] : M.ref[t]);
+    if (f.t === 'eq') return 'Is ' + val(f.a) + ' = ' + val(f.b) + '?';
+    const os = f.args.map(val);
+    return 'Is ' + (os.length === 1 ? os[0] : '⟨' + os.join(', ') + '⟩') + ' in ' + ext(f.p) + '?';
+  }
+  function nodeExplain(node, M) {
+    const f = node.f;
+    if (f.t === 'all') return 'True just when ' + fH(f.f) + ' is true for every object assigned to ' + I(f.v) + '.';
+    if (f.t === 'ex') return 'True just when ' + fH(f.f) + ' is true for at least one object assigned to ' + I(f.v) + '.';
+    if (f.t === 'not') return 'True just when the negated formula is false.';
+    if (f.t === 'and') return 'True just when both conjuncts are true.';
+    if (f.t === 'or') return 'True just when at least one disjunct is true.';
+    if (f.t === 'imp') return 'False just when the antecedent is true and the consequent false.';
+    return atomQuestion(f, node.env, M);
+  }
+
+  // ---------- models ----------
+  function modelH(M, preds, names) {
+    const out = [['Domain', '{' + M.domain.join(', ') + '}']];
+    [...names].sort().forEach(a => out.push([I(a) + '<sup>M</sup>', String(M.ref[a])]));
+    [...preds.entries()].sort().forEach(([p, ar]) => {
+      const items = [...(M.ext[p] || [])].sort().map(t => (ar === 1 ? t : '⟨' + t.split(',').join(', ') + '⟩'));
+      out.push([ext(p), items.length ? '{' + items.join(', ') + '}' : '∅']);
+    });
+    return out;
+  }
+  function randomModel(preds, names, n, density = 0.45) {
+    const M = { domain: Array.from({ length: n }, (_, i) => i + 1), ref: {}, ext: {}, props: {} };
+    names.forEach(a => (M.ref[a] = 1 + Math.floor(rnd() * n)));
+    preds.forEach((ar, p) => {
+      const s = new Set();
+      const tuples = ar === 1 ? M.domain.map(d => [d]) : M.domain.flatMap(d => M.domain.map(e => [d, e]));
+      tuples.forEach(t => { if (rnd() < density) s.add(t.join(',')); });
+      M.ext[p] = s;
+    });
+    return M;
+  }
+
+  // ---------- question generation ----------
+  function genArgument(opts) {
+    const want = opts.want !== undefined ? opts.want : rnd() < 0.5;
+    for (let i = 0; i < 60; i++) {
+      const q = LE.generate({ logic: 'fo', type: 'arg', level: opts.level, identity: opts.identity, want });
+      if (!q || q.answer !== want) continue;
+      const fs = q.premises.concat([q.conclusion]);
+      const out = { kind: 'arg', level: opts.level, premises: q.premises, conclusion: q.conclusion, valid: q.answer, identity: !!q.identity };
+      out.names = new Set(); fs.forEach(f => namesOf(f, out.names));
+      out.preds = new Map(); fs.forEach(f => predsOf(f, out.preds));
+      if (q.answer) {
+        const P = prove(q.premises, q.conclusion);
+        if (!P) continue;
+        const lines = proofLines(P);
+        if (lines.length > 16) continue;
+        out.proof = P; out.lines = lines; out.distractors = distractors(P, lines, opts.level);
+      } else {
+        const M = q.model;
+        // keep only what the argument mentions; the model must still do its job
+        const M2 = { domain: M.domain, ref: {}, ext: {}, props: {} };
+        out.names.forEach(a => (M2.ref[a] = M.ref[a] !== undefined ? M.ref[a] : 1));
+        out.preds.forEach((ar, p) => (M2.ext[p] = M.ext[p] || new Set()));
+        if (!q.premises.every(f => LE.evalF(f, M2)) || LE.evalF(q.conclusion, M2)) continue;
+        out.model = M2;
+      }
+      return out;
+    }
+    return null;
+  }
+  function genEval(opts) {
+    const n = opts.level === 'easy' ? 2 : opts.level === 'medium' ? pick([2, 3]) : 3;
+    const cap = opts.level === 'easy' ? 12 : opts.level === 'medium' ? 22 : 34;
+    for (let i = 0; i < 200; i++) {
+      const q = LE.generate({ logic: 'fo', type: 'arg', level: opts.level, identity: opts.identity, want: rnd() < 0.5 });
+      if (!q) continue;
+      const cands = q.premises.concat([q.conclusion]).filter(f => /[∀∃]/.test(LE.show(f)));
+      if (!cands.length) continue;
+      const f = pick(cands);
+      const names = namesOf(f), preds = predsOf(f);
+      const M = randomModel(preds, names, n);
+      const tree = evalTree(f, M);
+      const size = countNodes(tree);
+      if (size > cap || size < 4) continue;
+      return { kind: 'eval', level: opts.level, formula: f, model: M, names, preds, tree, size };
+    }
+    return null;
+  }
+
+  return { fH, stmtH, objH, prove, proofLines, distractors, evalTree, countNodes, envNumH, atomQuestion, nodeExplain, modelH, randomModel, genArgument, genEval, namesOf, predsOf, freeVars, isAtomic, I, ext };
+})();
+if (typeof module !== 'undefined') module.exports = Sem;
+
+</script>
+<script>
+(function () {
+  'use strict';
+  const LE = LogicEngine, S = Sem;
+  const $ = s => document.querySelector(s);
+  const sheet = $('#sheet');
+  const state = { q: null, answered: false, total: 0, correct: 0 };
+  window.__mt = state;
+  const store = {
+    get(k) { try { return JSON.parse(localStorage.getItem('mt-' + k)); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem('mt-' + k, JSON.stringify(v)); } catch (e) { } },
+  };
+  const val = n => document.querySelector(`input[name="${n}"]:checked`).value;
+  const saved = store.get('settings');
+  if (saved) {
+    ['mode', 'level'].forEach(n => { const el = document.getElementById(n + '-' + saved[n]); if (el) el.checked = true; });
+    $('#identity').checked = !!saved.identity;
+  }
+  const sc = store.get('score');
+  if (sc) { state.total = sc.total || 0; state.correct = sc.correct || 0; }
+  function updateScore() {
+    $('#scoreText').innerHTML = state.total ? `<strong>${state.correct}</strong> correct out of <strong>${state.total}</strong>` : 'No answers yet';
+    $('#resetScore').hidden = !state.total;
+    store.set('score', { total: state.total, correct: state.correct });
+  }
+  $('#resetScore').addEventListener('click', () => { state.total = 0; state.correct = 0; updateScore(); });
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const plainLen = h => h.replace(/<[^>]+>/g, '').length;
+
+  function newQuestion() {
+    store.set('settings', { mode: val('mode'), level: val('level'), identity: $('#identity').checked });
+    sheet.innerHTML = '<p class="loading">Writing a question…</p>';
+    setTimeout(() => {
+      const opts = { level: val('level'), identity: $('#identity').checked };
+      let q = null;
+      try { q = val('mode') === 'arg' ? S.genArgument(opts) : S.genEval(opts); } catch (e) { console.error(e); }
+      if (!q) { sheet.innerHTML = '<p class="loading">No question came out this time.</p><div class="actions"><span></span><button class="btn btn-primary" id="next" type="button">New question</button></div>'; $('#next').onclick = newQuestion; return; }
+      state.q = q; state.answered = false;
+      if (q.kind === 'arg') renderArg(); else renderEval();
+    }, 20);
+  }
+  const tagsH = q => { const lv = q.level; const t = [lv[0].toUpperCase() + lv.slice(1)]; if (q.identity) t.push('Identity'); return t.map(x => `<span class="tag">${x}</span>`).join(''); };
+  const modelDl = (M, preds, names) => '<dl class="modelsum">' + S.modelH(M, preds, names).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('') + '</dl>';
+
+  // ---------- evaluation trees ----------
+  // mode: 'fill' (student enters values) or 'show' (values displayed)
+  function evalTreeEl(tree, M, mode) {
+    const nodes = [];
+    const build = (n, depth) => {
+      const idx = nodes.length; nodes.push(n);
+      const asg = S.envNumH(n.env);
+      const right = mode === 'fill'
+        ? `<span class="tf" role="group" aria-label="Truth value"><button type="button" data-i="${idx}" data-v="1" aria-pressed="false">T</button><button type="button" data-i="${idx}" data-v="0" aria-pressed="false">F</button></span>`
+        : `<span class="tf"><span class="shown">${n.val ? 'T' : 'F'}</span></span>`;
+      let h = `<li><div class="enode" id="en-${idx}"><span><span class="ef">${S.fH(n.f)}</span>${asg ? `<span class="ea">with ${asg}</span>` : ''}</span>${right}<span class="eh">${S.nodeExplain(n, M)}</span></div>`;
+      if (n.kids.length) h += '<ul>' + n.kids.map(k => build(k, depth + 1)).join('') + '</ul>';
+      return h + '</li>';
+    };
+    const html = '<ul class="evaltree">' + build(tree, 0) + '</ul>';
+    const wrap = document.createElement('div'); wrap.innerHTML = html;
+    const answers = new Array(nodes.length).fill(null);
+    if (mode === 'fill') wrap.querySelectorAll('.tf button').forEach(b => b.addEventListener('click', () => {
+      const i = +b.dataset.i; answers[i] = b.dataset.v === '1';
+      b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      wrap.querySelector('#en-' + i).classList.remove('ok', 'no');
+    }));
+    const api = {
+      el: wrap.firstChild, nodes,
+      check() {
+        let right = 0, filled = 0;
+        nodes.forEach((n, i) => {
+          const el = wrap.querySelector('#en-' + i); el.classList.remove('ok', 'no');
+          if (answers[i] === null) return;
+          filled++;
+          if (answers[i] === n.val) { right++; el.classList.add('ok'); } else el.classList.add('no');
+        });
+        return { right, filled, total: nodes.length, rootOk: answers[0] === nodes[0].val };
+      },
+      reveal() {
+        nodes.forEach((n, i) => {
+          answers[i] = n.val;
+          const el = wrap.querySelector('#en-' + i);
+          el.querySelectorAll('.tf button').forEach(x => x.setAttribute('aria-pressed', String((x.dataset.v === '1') === n.val)));
+          el.classList.remove('no'); el.classList.add('ok');
+        });
+      },
+    };
+    // move the actual tree element out of the temporary wrapper but keep queries working
+    api.el = wrap;
+    return api;
+  }
+
+  // ---------- truth in a model ----------
+  function renderEval() {
+    const q = state.q;
+    sheet.innerHTML = `
+      <div class="qhead"><h2>Is this formula true in M?</h2><div class="tags">${tagsH(q)}</div></div>
+      <div class="twocol">
+        <div class="box"><h4>The model M</h4>${modelDl(q.model, q.preds, q.names)}</div>
+        <div class="box"><h4>The formula</h4><div class="argument">${S.fH(q.formula)}</div></div>
+      </div>
+      <div class="panel"><h3>Work it out</h3><p class="p-note">Give the truth value of each part of the formula in M, under the assignment shown. Each quantifier needs one row for each object in the domain.</p>
+        <div class="evalbox" id="evalSlot"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary" type="button" id="checkEval">Check my values</button><button class="btn btn-ghost" type="button" id="revealEval">Show all values</button></div>
+        <div id="evalFb"></div>
+      </div>
+      <div class="actions"><span></span><button class="btn btn-primary" type="button" id="next">New question</button></div>`;
+    const T = evalTreeEl(q.tree, q.model, 'fill');
+    $('#evalSlot').appendChild(T.el);
+    $('#checkEval').onclick = () => {
+      const r = T.check();
+      if (!state.answered && r.filled) { state.answered = true; state.total++; if (r.rootOk && r.right === r.total) state.correct++; updateScore(); }
+      let msg;
+      if (!r.filled) msg = '<div class="feedback wrong">Fill in some values first.</div>';
+      else if (r.right === r.total) msg = `<div class="feedback right">All correct: the formula is ${q.tree.val ? 'true' : 'false'} in M.</div>`;
+      else msg = `<div class="feedback wrong">${r.right} of the ${r.filled} values you gave ${r.right === 1 ? 'is' : 'are'} right${r.filled < r.total ? `, and ${r.total - r.filled} ${r.total - r.filled === 1 ? 'is' : 'are'} still blank` : ''}. Wrong values are marked in red.</div>`;
+      $('#evalFb').innerHTML = msg;
+    };
+    $('#revealEval').onclick = () => { if (!state.answered) { state.answered = true; state.total++; updateScore(); } T.reveal(); $('#evalFb').innerHTML = `<div class="feedback right">The formula is ${q.tree.val ? 'true' : 'false'} in M.</div>`; };
+    $('#next').onclick = newQuestion;
+  }
+
+  // ---------- arguments ----------
+  function argH(q) { return q.premises.map(S.fH).join(', ') + '<span class="there">; therefore</span> ' + S.fH(q.conclusion); }
+  function renderArg() {
+    const q = state.q;
+    sheet.innerHTML = `
+      <div class="qhead"><h2>Is this argument valid?</h2><div class="tags">${tagsH(q)}</div></div>
+      <div class="argument">${argH(q)}</div>
+      <div class="answers" role="group" aria-label="Your answer">
+        <button class="btn btn-ghost" type="button" id="ansYes">Valid</button>
+        <button class="btn btn-ghost" type="button" id="ansNo">Invalid</button>
+      </div>
+      <div id="fb"></div>
+      <div id="taskSlot"></div>
+      <div id="modelSlot"></div>
+      <div class="actions">
+        <button class="btn btn-ghost" type="button" id="reveal">Show model answer</button>
+        <button class="btn btn-primary" type="button" id="next">New question</button>
+      </div>`;
+    $('#ansYes').onclick = () => answer(true);
+    $('#ansNo').onclick = () => answer(false);
+    $('#reveal').onclick = () => { lock(); showModel(); };
+    $('#next').onclick = newQuestion;
+  }
+  function lock() { if (state.answered) return; state.answered = true; $('#ansYes').disabled = true; $('#ansNo').disabled = true; }
+  function answer(yes) {
+    if (state.answered) return;
+    lock();
+    const q = state.q, right = yes === q.valid;
+    state.total++; if (right) state.correct++; updateScore();
+    const btn = yes ? $('#ansYes') : $('#ansNo');
+    btn.disabled = false; btn.classList.add(right ? 'picked-right' : 'picked-wrong');
+    const msg = q.valid ? (right ? 'Correct: the argument is valid. ' : 'Not quite: the argument is valid. ') + 'Now put together a proof below.'
+      : (right ? 'Correct: the argument is invalid. ' : 'Not quite: the argument is invalid. ') + 'Now show it, by building a countermodel below.';
+    $('#fb').innerHTML = `<div class="feedback ${right ? 'right' : 'wrong'}">${msg}</div>`;
+    if (q.valid) showPuzzle(); else showBuilder();
+  }
+
+  // ---------- countermodel builder ----------
+  function showBuilder() {
+    const q = state.q, slot = $('#taskSlot');
+    const names = [...q.names].sort(), unary = [...q.preds].filter(([, a]) => a === 1).map(([p]) => p).sort(), binary = [...q.preds].filter(([, a]) => a === 2).map(([p]) => p).sort();
+    const B = { n: 2, ref: {}, ext: {} };
+    names.forEach(a => (B.ref[a] = 1));
+    unary.forEach(p => (B.ext[p] = new Set()));
+    binary.forEach(p => (B.ext[p] = new Set()));
+    slot.innerHTML = `<div class="panel"><h3>Build a countermodel</h3>
+      <p class="p-note">Make every premise true and the conclusion false.</p>
+      <div class="box" id="builder"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary" type="button" id="checkCm">Check my countermodel</button></div>
+      <div id="cmResult"></div></div>`;
+    const M = () => ({ domain: Array.from({ length: B.n }, (_, i) => i + 1), ref: Object.assign({}, B.ref), ext: Object.fromEntries(Object.entries(B.ext).map(([k, v]) => [k, new Set(v)])), props: {} });
+    const draw = () => {
+      const objs = Array.from({ length: B.n }, (_, i) => i + 1);
+      let h = `<div class="stepperline"><span>Domain size</span><button type="button" id="dMinus" aria-label="Fewer objects">−</button><output>${B.n}</output><button type="button" id="dPlus" aria-label="More objects">+</button><span class="p-note">Domain: {${objs.join(', ')}}</span></div>`;
+      if (names.length) h += `<div class="namesel">${names.map(a => `<label for="ref-${a}"><span><i>${a}</i><sup>M</sup> =</span><select id="ref-${a}" data-a="${a}">${objs.map(o => `<option value="${o}" ${B.ref[a] === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>`).join('')}</div>`;
+      if (unary.length) h += `<div class="gridwrap"><table class="grid"><thead><tr><th class="small" scope="col">Object</th>${unary.map(p => `<th scope="col"><i>${p}</i><sup>M</sup></th>`).join('')}</tr></thead><tbody>${objs.map(o => `<tr><td class="obj">${o}</td>${unary.map(p => `<td><input type="checkbox" data-p="${p}" data-t="${o}" ${B.ext[p].has(String(o)) ? 'checked' : ''} aria-label="${o} in ${p}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+      if (binary.length) h += `<div class="relgrids">${binary.map(p => `<div><div class="reltitle">Tick ⟨row, column⟩ to put it in <i>${p}</i><sup>M</sup></div><div class="gridwrap"><table class="grid"><thead><tr><th class="small" scope="col"></th>${objs.map(o => `<th scope="col">${o}</th>`).join('')}</tr></thead><tbody>${objs.map(o => `<tr><td class="obj">${o}</td>${objs.map(e => `<td><input type="checkbox" data-p="${p}" data-t="${o},${e}" ${B.ext[p].has(o + ',' + e) ? 'checked' : ''} aria-label="pair ${o}, ${e} in ${p}"></td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`).join('')}</div>`;
+      h += `<div><h4 style="margin-bottom:6px">Your model</h4>${modelDl(M(), q.preds, q.names)}</div>`;
+      $('#builder').innerHTML = h;
+      $('#dMinus').disabled = B.n <= 1; $('#dPlus').disabled = B.n >= 4;
+      $('#dMinus').onclick = () => { B.n--; names.forEach(a => { if (B.ref[a] > B.n) B.ref[a] = B.n; }); Object.values(B.ext).forEach(s => [...s].forEach(t => { if (t.split(',').some(x => +x > B.n)) s.delete(t); })); $('#cmResult').innerHTML = ''; draw(); };
+      $('#dPlus').onclick = () => { B.n++; $('#cmResult').innerHTML = ''; draw(); };
+      $('#builder').querySelectorAll('select').forEach(s => s.onchange = () => { B.ref[s.dataset.a] = +s.value; $('#cmResult').innerHTML = ''; draw(); });
+      $('#builder').querySelectorAll('input[type=checkbox]').forEach(c => c.onchange = () => { if (c.checked) B.ext[c.dataset.p].add(c.dataset.t); else B.ext[c.dataset.p].delete(c.dataset.t); $('#cmResult').innerHTML = ''; draw(); });
+    };
+    draw();
+    $('#checkCm').onclick = () => {
+      const m = M();
+      const items = q.premises.map((f, i) => ({ f, role: 'Premise ' + (i + 1), want: true })).concat([{ f: q.conclusion, role: 'Conclusion', want: false }]);
+      const res = items.map(it => Object.assign(it, { v: LE.evalF(it.f, m) }));
+      const good = res.every(r => r.v === r.want);
+      const bad = res.filter(r => r.v !== r.want);
+      let msg = good ? '<div class="feedback right">That is a countermodel: every premise is true in it and the conclusion is false.</div>'
+        : `<div class="feedback wrong">Not a countermodel yet: ${bad.map(r => r.role.toLowerCase() + (r.want ? ' is false' : ' is true')).join(', and ')} in your model.</div>`;
+      msg += '<ul class="vals">' + res.map(r => `<li class="${r.v === r.want ? 'ok' : 'no'}"><span class="mk">${r.v === r.want ? '✓' : '✗'}</span><span><span class="role">${r.role}</span><span class="ft">${S.fH(r.f)}</span> is <strong>${r.v ? 'true' : 'false'}</strong> in your model.</span></li>`).join('') + '</ul>';
+      msg += '<p class="p-note">To see why, work through the truth values in your model. Each part of a formula gets a value under each assignment the quantifiers call for.</p><div id="cmEval"></div>';
+      $('#cmResult').innerHTML = '<div class="panel">' + msg + '</div>';
+      const host = $('#cmEval');
+      items.forEach(it => {
+        const d = document.createElement('details'); d.className = 'formula';
+        d.innerHTML = `<summary>${it.role}: ${S.fH(it.f)}</summary><div class="evalbox"></div><div style="display:flex;gap:8px;flex-wrap:wrap;padding-bottom:12px"><button class="btn btn-primary btn-small" type="button">Check my values</button><button class="btn btn-ghost btn-small" type="button">Show all values</button></div><div class="efb" style="padding-bottom:12px"></div>`;
+        const T = evalTreeEl(S.evalTree(it.f, m), m, 'fill');
+        d.querySelector('.evalbox').appendChild(T.el);
+        const [cb, rb] = d.querySelectorAll('.btn');
+        cb.onclick = () => { const r = T.check(); d.querySelector('.efb').innerHTML = `<div class="feedback ${r.right === r.total ? 'right' : 'wrong'}">${r.right} of ${r.total} values right${r.filled < r.total ? ' (' + (r.total - r.filled) + ' blank)' : ''}.</div>`; };
+        rb.onclick = () => { T.reveal(); d.querySelector('.efb').innerHTML = ''; };
+        host.appendChild(d);
+      });
+    };
+  }
+
+  // ---------- proof puzzle ----------
+  function showPuzzle() {
+    const q = state.q, slot = $('#taskSlot');
+    const items = shuffle(q.lines.map(l => ({ text: l.h, real: true })).concat(q.distractors.map(d => ({ text: d.h, real: false, why: d.why }))).map((it, k) => Object.assign(it, { k })));
+    const pz = { lines: q.lines, items, placed: [], solved: false };
+    slot.innerHTML = `<div class="panel"><h3>Put the proof together</h3>
+      <p class="p-note">Tap steps to add them to your proof, in order; tap a step in your proof to take it out again.${q.level !== 'easy' ? ' Some of the steps on offer are not valid, and must be left out.' : ''}</p>
+      <div class="cols"><div><div class="colttl">Your proof</div><ol class="placed" id="placed"></ol></div><div><div class="colttl">Steps</div><ul class="pool" id="pool"></ul></div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary btn-small" type="button" id="chk">Check this proof</button><button class="btn btn-ghost btn-small" type="button" id="rst">Start again</button></div>
+      <div id="pfb"></div></div>`;
+    const draw = (marks = {}) => {
+      const P = $('#placed'), Q = $('#pool'); P.innerHTML = ''; Q.innerHTML = '';
+      pz.placed.forEach((k, pos) => {
+        const it = pz.items.find(x => x.k === k);
+        const li = document.createElement('li'); if (pz.solved && marks.ind) li.className = 'ind' + Math.min(4, marks.ind[pos]);
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'stepbtn' + (marks.bad === pos ? ' bad' : '') + (pz.solved ? ' good' : '');
+        b.innerHTML = '<span></span>'; b.lastChild.innerHTML = it.text;
+        b.onclick = () => { if (pz.solved) return; pz.placed.splice(pos, 1); $('#pfb').innerHTML = ''; draw(); };
+        li.appendChild(b); P.appendChild(li);
+      });
+      pz.items.filter(it => !pz.placed.includes(it.k)).forEach(it => {
+        const li = document.createElement('li');
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'stepbtn'; b.disabled = pz.solved;
+        b.innerHTML = '<span></span>'; b.lastChild.innerHTML = it.text;
+        b.onclick = () => { pz.placed.push(it.k); $('#pfb').innerHTML = ''; draw(); };
+        li.appendChild(b); Q.appendChild(li);
+      });
+    };
+    $('#rst').onclick = () => { pz.placed = []; pz.solved = false; $('#pfb').innerHTML = ''; draw(); };
+    $('#chk').onclick = () => {
+      const used = new Set(), ind = [];
+      let res = null;
+      for (let pos = 0; pos < pz.placed.length && !res; pos++) {
+        const it = pz.items.find(x => x.k === pz.placed[pos]);
+        if (!it.real) { res = { bad: pos, msg: `Step ${pos + 1} is not valid. ${it.why}` }; break; }
+        const cands = pz.lines.filter(l => l.h === it.text && !used.has(l.id));
+        const ok = cands.find(l => l.prereq.every(p => used.has(p)));
+        if (!ok) {
+          const m = cands[0] && cands[0].prereq.filter(p => !used.has(p)).map(p => pz.lines[p])[0];
+          let why = '';
+          if (m) why = m.kind === 'intro' ? ' The proof has to start with the supposition.' : m.kind === 'case' ? ' It belongs under “' + m.h.replace(/\.$/, '') + '”.' : ' It relies on “' + m.h + '”, which hasn’t been established yet.';
+          res = { bad: pos, msg: `Step ${pos + 1} can’t come here yet.${why}` }; break;
+        }
+        used.add(ok.id); ind.push(ok.ind);
+      }
+      if (!res) {
+        const left = pz.lines.length - used.size;
+        if (left) res = { bad: -1, msg: pz.placed.length ? `So far so good, but the proof isn’t finished yet: ${left} more step${left > 1 ? 's are' : ' is'} needed.` : 'Add some steps first.' };
+      }
+      if (res) { $('#pfb').innerHTML = `<div class="feedback wrong">${res.msg}</div>`; draw({ bad: res.bad }); }
+      else { pz.solved = true; $('#pfb').innerHTML = '<div class="feedback right">Correct: that’s a complete proof.</div>'; draw({ ind }); }
+    };
+    draw();
+  }
+
+  // ---------- model answer ----------
+  function showModel() {
+    const q = state.q, slot = $('#modelSlot');
+    if (slot.dataset.shown) { slot.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    slot.dataset.shown = '1';
+    $('#reveal').hidden = true;
+    let body;
+    if (q.valid) body = '<div class="proof"><ol>' + q.lines.map(l => `<li class="ind${Math.min(4, l.ind)} ${l.kind}">${l.h}</li>`).join('') + '</ol></div>';
+    else {
+      const M = q.model;
+      const items = q.premises.map((f, i) => ({ f, role: 'Premise ' + (i + 1) })).concat([{ f: q.conclusion, role: 'Conclusion' }]);
+      body = `<p class="p-note">Here is a countermodel. Other countermodels are possible.</p>
+        <div class="box">${modelDl(M, q.preds, q.names)}<ul class="vals">${items.map(it => { const v = LE.evalF(it.f, M); return `<li class="${(it.role === 'Conclusion') !== v ? 'ok' : 'no'}"><span class="mk">✓</span><span><span class="role">${it.role}</span><span class="ft">${S.fH(it.f)}</span> is <strong>${v ? 'true' : 'false'}</strong> in M.</span></li>`; }).join('')}</ul></div>
+        <p class="p-note">Open a formula to see how its truth value is worked out, assignment by assignment.</p><div id="mEval" class="panel" style="gap:8px"></div>`;
+    }
+    slot.innerHTML = `<div class="panel"><div class="row"><h3>Model answer</h3><span class="verdict ${q.valid ? 'yes' : 'no'}">${q.valid ? 'Valid' : 'Invalid'}</span></div>${body}</div>`;
+    if (!q.valid) {
+      const items = q.premises.map((f, i) => ({ f, role: 'Premise ' + (i + 1) })).concat([{ f: q.conclusion, role: 'Conclusion' }]);
+      items.forEach(it => {
+        const d = document.createElement('details'); d.className = 'formula';
+        d.innerHTML = `<summary>${it.role}: ${S.fH(it.f)}</summary><div class="evalbox"></div>`;
+        d.querySelector('.evalbox').appendChild(evalTreeEl(S.evalTree(it.f, q.model), q.model, 'show').el);
+        $('#mEval').appendChild(d);
+      });
+    }
+    if (!$('#taskSlot').innerHTML) { if (q.valid) showPuzzle(); else showBuilder(); }
+  }
+
+  document.querySelectorAll('.settings input').forEach(i => i.addEventListener('change', newQuestion));
+  updateScore();
+  newQuestion();
+})();
+</script>
+
+</body>
+</html>
